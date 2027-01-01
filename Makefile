@@ -1,4 +1,4 @@
-RTL := $(wildcard rtl/*.sv)
+RTL := $(wildcard rtl/*.sv) $(wildcard soc/*.sv)
 
 # Test-vector parameters (make vectors M=8 N=8 K=64 MODE=random SEED=3)
 M    ?= 4
@@ -23,8 +23,8 @@ sim-%:                         # make sim-pe   (extra flags: IVFLAGS="-Ptb_pe_ar
 
 sim-tile sim-gemm_core sim-gemm_top: vectors   # model-driven tests need fresh vectors
 
-lint-%:                        # make lint-pe
-	verilator --lint-only -Wall -Irtl rtl/$*.sv
+lint-%:                        # make lint-pe, make lint-axil_ram
+	verilator --lint-only -Wall -Irtl $(wildcard rtl/$*.sv soc/$*.sv)
 
 syn-%:                         # make syn-pe
 	yosys -q -p "read_verilog -sv $(RTL); synth -top $*; tee -o /dev/stdout stat"
@@ -36,6 +36,9 @@ test: model-test               # full regression
 	$(MAKE) sim-tile K=256 MODE=min
 	$(MAKE) sim-tile K=256 MODE=minmax
 	$(MAKE) sim-tile K=97 SEED=7
+	$(MAKE) sim-gemm_top
+	$(MAKE) sim-gemm_top M=8 N=12 K=33 SEED=2
+	$(MAKE) sim-axil_ram
 
 clean:
 	rm -rf build

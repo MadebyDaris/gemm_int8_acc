@@ -284,6 +284,23 @@ module tb_gemm_top;
         rd(STATUS, got);
         expect_eq("BUSY after SOFT_RST", {31'b0, got[0]}, 0);
 
+        // A byte store (sb) arrives with wstrb = 0001 and the byte copied to all
+        // four lanes. Only full-word writes are supported: SLVERR, nothing changes.
+        step("8. partial writes (wstrb != 1111) are rejected");
+        wr(DIM_M, 16);
+        wr(SPM_A, 32'h1111_1111);
+        s_axil_wstrb <= 4'b0001;
+        axil_write(DIM_M, 32'h2020_2020, resp);
+        expect_eq("bresp of byte write to DIM_M", {30'b0, resp}, 2'b10);
+        axil_write(SPM_A, 32'h2222_2222, resp);
+        expect_eq("bresp of byte write to SPM A", {30'b0, resp}, 2'b10);
+        s_axil_wstrb <= 4'b0011;
+        axil_write(SPM_A, 32'h3333_3333, resp);
+        expect_eq("bresp of half-word write to SPM A", {30'b0, resp}, 2'b10);
+        s_axil_wstrb <= 4'hF;
+        check_rd(DIM_M, 16);
+        check_rd(SPM_A, 32'h1111_1111);
+
         step("done");
         if (errors == 0) $display("TEST PASSED");
         else             $display("TEST FAILED: %0d errors", errors);

@@ -136,6 +136,10 @@ module gemm_top #(
     assign wr_rgn = s_axil_awaddr[15:14];
     assign rd_rgn = raddr_q[15:14];
 
+    // Only full-word writes are supported; a byte/half-word store (sb/sh) gets SLVERR
+    logic wr_full;
+    assign wr_full = (s_axil_wstrb == 4'hF);
+
     // Handshakes: accept AW and W together; writes win over reads
     always_comb begin
         s_axil_awready = (state == S_IDLE) && s_axil_awvalid && s_axil_wvalid;
@@ -159,7 +163,7 @@ module gemm_top #(
             case (state)
                 S_IDLE: begin
                     if (wr_fire) begin
-                        if (wr_rgn == RGN_C || (wr_rgn != RGN_REG && core_busy))
+                        if (!wr_full || wr_rgn == RGN_C || (wr_rgn != RGN_REG && core_busy))
                             bresp_q <= RESP_SLVERR;
                         else
                             bresp_q <= RESP_OKAY;
@@ -221,7 +225,7 @@ module gemm_top #(
         host_sel   = 2'd0;
         host_addr  = '0;
         host_wdata = '0;
-        if (wr_fire && (wr_rgn == RGN_A || wr_rgn == RGN_B)) begin
+        if (wr_fire && wr_full && (wr_rgn == RGN_A || wr_rgn == RGN_B)) begin
             host_en    = 1'b1;
             host_we    = 1'b1;
             host_sel   = wr_rgn - 2'd1;
@@ -235,7 +239,7 @@ module gemm_top #(
     end
 
     logic wr_reg, wr_ctrl, start_req;
-    assign wr_reg    = wr_fire && wr_rgn == RGN_REG;
+    assign wr_reg    = wr_fire && wr_full && wr_rgn == RGN_REG;
     assign wr_ctrl   = wr_reg && s_axil_awaddr == OFF_CTRL;
     assign start_req = wr_ctrl && s_axil_wdata[0] && !core_busy;   // START while busy is ignored
 
